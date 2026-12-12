@@ -410,7 +410,8 @@ it('stops a running room on Escape from its composer, as a normal chat stops its
 
 it('takes the active-composer key when its transcript is clicked, so Escape stops the room and not a busy chat beside it', async () => {
   const { useComposerEscCancel } = await import('@/app/chat/composer/hooks/use-composer-esc-cancel')
-  const { markActiveComposer } = await import('@/app/chat/composer/focus')
+  const { getActiveComposer, markActiveComposer, requestComposerFocus } = await import('@/app/chat/composer/focus')
+  const { $floatingComposerOwner } = await import('@/app/chat/composer/floating-state')
   const room = { log: [message(1)], changeEvents: true }
   serveRoom(room)
   const serve = request.getMockImplementation()!
@@ -430,23 +431,43 @@ it('takes the active-composer key when its transcript is clicked, so Escape stop
   })
   const chatCancel = vi.fn()
 
-  // The busy normal chat beside the room in a split, which the user last typed in.
+  // The busy normal chat beside the room in a split: the one the user last typed in, and the
+  // floating composer's owner, which wins every lookup unless a live claim outranks it.
   function BusyChat() {
     useComposerEscCancel({ awaitingInput: false, busy: true, onCancel: chatCancel, target: 'main' })
 
-    return null
+    return <div data-testid="busy-chat" />
   }
 
   markActiveComposer('main')
-  render(<><BusyChat /><CanonicalGroupWorkspace binding={binding} /></>)
-  await screen.findByText('m1')
-  await screen.findByRole('button', { name: 'Stop the group' })
+  $floatingComposerOwner.set({ groupId: 'chat-group', id: 'chat-surface', target: 'main' })
 
-  fireEvent.pointerDown(screen.getByRole('log'))
-  fireEvent.keyDown(window.document.body, { key: 'Escape' })
+  try {
+    render(<><BusyChat /><CanonicalGroupWorkspace binding={binding} /></>)
+    await screen.findByText('m1')
+    await screen.findByRole('button', { name: 'Stop the group' })
 
-  await waitFor(() => expect(stops).toHaveLength(1))
-  expect(chatCancel).not.toHaveBeenCalled()
+    fireEvent.pointerDown(screen.getByRole('log'))
+    fireEvent.keyDown(window.document.body, { key: 'Escape' })
+
+    await waitFor(() => expect(stops).toHaveLength(1))
+    expect(chatCancel).not.toHaveBeenCalled()
+
+    // Type-to-focus follows the key into the room's composer, the character included.
+    act(() => requestComposerFocus('active', { typeChar: 'h' }))
+    const composer = screen.getByRole('textbox') as HTMLTextAreaElement
+    await waitFor(() => expect(composer.value).toBe('h'))
+
+    // Clicking the chat hands the key back, and its Escape is the chat's again.
+    fireEvent.pointerDown(screen.getByTestId('busy-chat'))
+    expect(getActiveComposer()).toBe('main')
+    act(() => composer.blur())
+    fireEvent.keyDown(window.document.body, { key: 'Escape' })
+    expect(chatCancel).toHaveBeenCalledTimes(1)
+    expect(stops).toHaveLength(1)
+  } finally {
+    $floatingComposerOwner.set(null)
+  }
 })
 
 // A socket tags its events with its registry connection; a legacy primary (no resolved connectionId) tags none.
