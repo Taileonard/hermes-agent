@@ -1,4 +1,4 @@
-import { haptic, isEditableTarget, isImeComposing, OVERLAY_SURFACE } from '@hermes/plugin-sdk'
+import { haptic, isEditableTarget, isImeComposing, OVERLAY_SURFACE_SELECTOR } from '@hermes/plugin-sdk'
 import { type RefObject, useEffect, useRef } from 'react'
 
 interface RoomEscapeStop {
@@ -54,7 +54,7 @@ export function useRoomEscapeStop(
         return
       }
 
-      if (document.querySelector(OVERLAY_SURFACE)) {
+      if (document.querySelector(OVERLAY_SURFACE_SELECTOR)) {
         return
       }
 

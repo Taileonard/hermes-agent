@@ -705,6 +705,35 @@ and its siblings; the pet-wallet row uses the [pet bubble](#pet-bubble) door):
 `sessionId` in the table is the id the plugin's UI is bound to; for a composer
 slot render it is `host.state.focusedSessionId.get()`.
 
+**A surface of your own that takes typing.** A plugin pane with its own input (the group rooms
+are one) claims the app's active-composer key while the user works in it, so the chats'
+keyboard routing stands down for it: a busy chat beside it in a split no longer stops on Escape,
+and type-to-focus lands in your input instead of that chat's.
+
+```ts
+import { claimActiveComposer, onComposerFocusRequest } from '@hermes/plugin-sdk'
+
+// On a click or focus inside your surface (re-claim each time; a chat may have taken it back):
+const release = claimActiveComposer('my-plugin:room-1', surfaceElement)
+// On a click or focus anywhere else, or on unmount:
+release()
+
+// Focus requests routed to your target (type-to-focus, the focus-composer key):
+const off = onComposerFocusRequest(detail => {
+  if (detail.target !== 'my-plugin:room-1') return
+  detail.claimed = true
+  input.focus()
+  if (detail.typeChar) append(detail.typeChar)
+})
+```
+
+The claim holds while `surfaceElement` is mounted and in a visible pane. While it holds,
+`host.composer` verbs addressed to `null` (the active composer) fail closed, as they do for any
+target with no chat composer behind it. For your own key handlers, `OVERLAY_SURFACE_SELECTOR` is
+the selector the app uses to stand down while a dialog, menu, listbox or popper layer is open,
+`isEditableTarget` tells a text field from other targets, and `isImeComposing` flags a key that
+belongs to an IME composition.
+
 ### Session rows — decorations + the session list API
 
 `SESSION_ROW_AREAS` (`leading`, `trailing`) let a plugin decorate sidebar
@@ -2728,7 +2757,7 @@ pipeline as a trust boundary.
 | React / state | `useValue`, `atom`, `computed`, `useQuery`, `useMutation`, `useQueryClient`, `queryClient`, `Contribute`, `WorkspacePageHeaderControl` |
 | Theming | `useTheme`, `requestTheme`, `setAccentOverride`, `$accentOverride`, `retintTheme`, `themeHue`, `DesktopTheme`, `DesktopThemeColors`, plus OKLCH math (`hexToOklch`, `oklchToHex`, `oklchToSrgb255`, `mixOklab`, `maxChroma`, `hueDelta`, `normalizeHex`) and sRGB measures (`contrastRatio` — `number | null`, null for unparseable input — `readableOn`) |
 | UI kit | `Button`, `Input`, `Textarea`, `Select*`, `Switch`, `Checkbox`, `SegmentedControl`, `Tabs*`, `Dialog*`, `ConfirmDialog`, `DropdownMenu*`, `ContextMenu*`, `Popover*`, `Tip`/`Tooltip*`, `Badge`, `Kbd`/`KbdGroup`, `SearchField`, `ScrollArea`, `Separator`, `Skeleton`, `GlyphSpinner`, `Loader`, `EmptyState`, `ErrorState`, `CopyButton`, `StatusDot`, `LogView`, `Codicon`, `DecodeText`, `SandboxedFrame` |
-| Helpers | `cn`, `icons`, `haptic`, `useI18n`, `profileColor`, `profileColorSoft`, `relativeTime`, `fmtDateTime`, `fmtDayTime`, `coarseElapsed`, `evaluateRuntimeReadiness`, `catalogProviderMatches`, `PROFILE_ID_ARG_RE` (the profile-id grammar) |
+| Helpers | `cn`, `icons`, `haptic`, `claimActiveComposer`, `onComposerFocusRequest`, `OVERLAY_SURFACE_SELECTOR`, `isEditableTarget`, `isImeComposing`, `useI18n`, `profileColor`, `profileColorSoft`, `relativeTime`, `fmtDateTime`, `fmtDayTime`, `coarseElapsed`, `evaluateRuntimeReadiness`, `catalogProviderMatches`, `PROFILE_ID_ARG_RE` (the profile-id grammar) |
 
 The canonical, always-current export list is `apps/desktop/src/sdk/index.ts`.
 

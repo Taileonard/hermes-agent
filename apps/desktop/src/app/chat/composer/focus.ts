@@ -97,6 +97,17 @@ interface SubmitDetail {
 
 let activeTarget: ComposerTarget = 'main'
 
+/** Surfaces outside every ChatView that hold the routing key while the user
+ *  works in them (a plugin's group room). Keyed by target; the claim is live
+ *  while its element is mounted and on screen. */
+const claimSurfaces = new Map<ComposerTarget, HTMLElement>()
+
+const claimIsLive = (target: ComposerTarget): boolean => {
+  const surface = claimSurfaces.get(target)
+
+  return Boolean(surface?.isConnected && !isElementInHiddenPane(surface))
+}
+
 /**
  * The chat surface currently on screen (`data-composer-target` hung off each
  * ChatView). Inactive tabs stay mounted with `data-pane-hidden`, so this uses
@@ -155,6 +166,12 @@ const targetIsReachable = (target: ComposerTarget): boolean => {
  * voice / soft `/` agree with the keyboard path.
  */
 const resolveActive = (): ComposerTarget => {
+  // A surface the user clicked or focused outside every chat (a group room) holds the key over the
+  // floating composer's last chat, or that chat's Escape stops a turn the user is not looking at.
+  if (claimIsLive(activeTarget)) {
+    return activeTarget
+  }
+
   const owner = $floatingComposerOwner.get()?.target
 
   if (owner && (activeTarget !== 'edit' || !targetIsReachable('edit'))) {
@@ -257,6 +274,23 @@ export const releaseActiveComposer = (target: ComposerTarget) => {
   // closed tile while another tile is fronted should land there, not the
   // (possibly buried) workspace tab.
   activeTarget = visibleChatTarget() ?? 'main'
+}
+
+/** Claim the routing key for a surface that is not a ChatView (a plugin's group
+ *  room), the way a composer's focus marks it: `'active'` resolves to `target`
+ *  while `surface` stays mounted and on screen, so the chats' Escape-to-stop,
+ *  type-to-focus and voice keys stand down for it. Returns the release; it
+ *  hands the key back only if the claim is still this one. */
+export const claimActiveComposer = (target: ComposerTarget, surface: HTMLElement): (() => void) => {
+  claimSurfaces.set(target, surface)
+  activeTarget = target
+
+  return () => {
+    if (claimSurfaces.get(target) === surface) {
+      claimSurfaces.delete(target)
+      releaseActiveComposer(target)
+    }
+  }
 }
 
 /** The composer that last held focus — the target `'active'` resolves to.

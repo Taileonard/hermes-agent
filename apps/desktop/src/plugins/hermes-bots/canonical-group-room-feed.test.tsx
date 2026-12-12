@@ -408,6 +408,47 @@ it('stops a running room on Escape from its composer, as a normal chat stops its
   await waitFor(() => expect(stops).toHaveLength(1))
 })
 
+it('takes the active-composer key when its transcript is clicked, so Escape stops the room and not a busy chat beside it', async () => {
+  const { useComposerEscCancel } = await import('@/app/chat/composer/hooks/use-composer-esc-cancel')
+  const { markActiveComposer } = await import('@/app/chat/composer/focus')
+  const room = { log: [message(1)], changeEvents: true }
+  serveRoom(room)
+  const serve = request.getMockImplementation()!
+  const stops: unknown[] = []
+  request.mockImplementation(async (...args: Parameters<typeof serve>) => {
+    if (args[1] === 'groups.state') {
+      return { ...(await serve(...args)) as object, driver_status: { working: true, member_activity: [] } }
+    }
+
+    if (args[1] === 'groups.stop') {
+      stops.push(args[2])
+
+      return { cancelled: 1 }
+    }
+
+    return serve(...args)
+  })
+  const chatCancel = vi.fn()
+
+  // The busy normal chat beside the room in a split, which the user last typed in.
+  function BusyChat() {
+    useComposerEscCancel({ awaitingInput: false, busy: true, onCancel: chatCancel, target: 'main' })
+
+    return null
+  }
+
+  markActiveComposer('main')
+  render(<><BusyChat /><CanonicalGroupWorkspace binding={binding} /></>)
+  await screen.findByText('m1')
+  await screen.findByRole('button', { name: 'Stop the group' })
+
+  fireEvent.pointerDown(screen.getByRole('log'))
+  fireEvent.keyDown(window.document.body, { key: 'Escape' })
+
+  await waitFor(() => expect(stops).toHaveLength(1))
+  expect(chatCancel).not.toHaveBeenCalled()
+})
+
 // A socket tags its events with its registry connection; a legacy primary (no resolved connectionId) tags none.
 it.each([['a tagged socket', { connectionId: 'local' }], ['a legacy primary socket', {}]])(
   're-reads at once when its route reconnects on %s, since the pushes sent while the socket was down are lost', async (_socket, ready) => {

@@ -492,13 +492,16 @@ export async function pluginSdkMock(host: Record<string, unknown>) {
   const icons = await import('@/lib/icons')
   const combo = await import('@/lib/keybinds/combo')
   const ime = await import('@/lib/ime')
+  const focusBus = await import('@/app/chat/composer/focus')
 
   return {
     Textarea,
     haptic: () => undefined,
     isEditableTarget: combo.isEditableTarget,
     isImeComposing: ime.isImeComposing,
-    OVERLAY_SURFACE: combo.OVERLAY_SURFACE,
+    OVERLAY_SURFACE_SELECTOR: combo.OVERLAY_SURFACE,
+    claimActiveComposer: focusBus.claimActiveComposer,
+    onComposerFocusRequest: focusBus.onComposerFocusRequest,
     ContextMenu,
     ContextMenuContent,
     ContextMenuItem,

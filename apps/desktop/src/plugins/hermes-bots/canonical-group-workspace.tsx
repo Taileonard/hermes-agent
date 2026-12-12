@@ -23,6 +23,7 @@ import { focusComposerEnd, GroupMentionInput } from './group-chat-parts'
 import { RoomBotAvatar } from './group-room-avatar'
 import type { MemberStatus } from './group-room-status'
 import { fill, ROOM_COMPOSER_INPUT_CLASS, RoomComposer, RoomReplyChip } from './group-room-ui'
+import { useRoomComposerClaim } from './room-composer-claim'
 import { useRoomEscapeStop } from './room-escape-stop'
 import { retainRouteSocket } from './route-lease'
 
@@ -794,6 +795,14 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
   const roomWorking = working || !!sending.current || stopping
   const canStopRoom = !!driver && offersGroupSafetyMethod(methods, 'groups.stop')
   const roomSurface = useRef<HTMLElement>(null)
+  useRoomComposerClaim(roomSurface, {
+    onFocusRequest: typeChar => {
+      if (typeChar && !composerLocked) {setDraft(value => value + typeChar)}
+
+      focusComposerEnd(composerInput)
+    },
+    target: `group-room:${canonicalGroupKey(binding, binding.roomId)}`
+  })
   useRoomEscapeStop(roomSurface, composerInput, {
     canStop: visible && canStopRoom && roomWorking && !stopping,
     needsYou: !!driver?.pending_actions?.length,
